@@ -1,0 +1,65 @@
+sequenceDiagram
+    autonumber
+    actor U as 用户/QA
+    participant CLI as demo_headless
+    participant C as GroutingController
+    participant F as GroutingFSM
+    participant H as SimulatedHardware
+    participant A as AcousticProcessor
+    participant D as DecisionEngine
+    participant R as DataRepository
+    participant DB as SQLite
+
+    U->>CLI: python -m host.demo_headless --segments 3
+    CLI->>C: __init__(config_path) + initialize()
+    C->>H: create_hardware(config) → SimulatedHardware
+    H-->>C: connect() = True
+    C->>R: init_schema() + create_run(plan, backend="simulated")
+    R->>DB: INSERT runs
+    C->>A: set_baseline(初始仿真波形特征)
+    C->>F: start(plan)
+    F-->>C: state = PRE_SCAN
+
+    loop 每个注浆段 segment
+        C->>F: process(SCAN_DONE, {features})
+        F-->>C: [MOVE_MOTOR(depth_mm)]
+
+        C->>H: move_motor_to(depth_mm)
+        H-->>C: get_status().motor_position_mm
+        C->>F: process(ALIGNED, {position})
+        F-->>C: [SET_VALVE(open), SET_PUMP(on, pressure), SAMPLE_ACOUSTIC]
+
+        C->>H: set_valve / set_pump
+        H->>H: 启动仿真：fill_ratio 随时间增长
+
+        loop 检测-判定循环（未达标则持续）
+            C->>H: sample_acoustic(duration, sample_rate)
+            H-->>C: AcousticSample(波形随 fill_ratio 增强)
+            C->>A: denoise(samples) → extract_features(...)
+            A-->>C: AcousticFeatures
+            C->>D: classify(features) + advise(...)
+            D-->>C: DecisionResult(grade, advice, need_more)
+            C->>F: process(JUDGEMENT, {features, grade})
+            alt 达标（连续 N 次）
+                F-->>C: [SET_PUMP(off)] + state=SWITCHING
+            else 未达标
+                F-->>C: [] （保持 GROUTING/DETECTING）
+                C->>H: set_pump(on, 调整压力) 可选
+            end
+            C->>R: insert_sample + insert_decision + log_event
+            R->>DB: INSERT acoustic_samples / decisions / events
+            C->>C: _notify(snapshot) → CLI 打印 / GUI 刷新
+        end
+
+        C->>F: process(SWITCH_SEGMENT, {next_id})
+        F-->>C: [SET_VALVE(close)] + state=ALIGN
+        C->>R: upsert_segment(SegmentRecord: PASS, 时长, 重试数)
+        R->>DB: INSERT/UPDATE segments
+    end
+
+    C->>F: process(STOP) 或 is_finished()
+    F-->>C: [FINISH] + state=COMPLETED
+    C->>R: finish_run(run_id) + export_csv(run_id, path)
+    R->>DB: UPDATE runs.end_ts
+    C-->>CLI: 完成提示 + 数据文件路径
+    CLI-->>U: 打印"闭环完成，共 N 段，数据已入库"

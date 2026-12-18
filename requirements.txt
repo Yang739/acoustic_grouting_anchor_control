@@ -1,0 +1,13 @@
+# ===== 核心必需（仿真闭环 + 测试）=====
+# 依赖说明：全部为纯 Python 或自带 wheel 的成熟库，Python 3.10+ 无需编译器即可安装。
+numpy>=1.26
+scipy>=1.11
+PyWavelets>=1.4
+scikit-learn>=1.4
+pyserial>=3.5
+pytest>=7.4
+
+# ===== 可选：上位机 GUI（需要界面时取消下面两行注释）=====
+# GUI 依赖默认关闭；host/app.py 采用延迟导入，缺失时只给出友好提示，不影响无头闭环与测试。
+# PySide6>=6.6
+# pyqtgraph>=0.13

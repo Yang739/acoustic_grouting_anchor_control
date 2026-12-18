@@ -1,0 +1,43 @@
+{
+  "hardware": {
+    "backend": "simulated",
+    "serial": { "port": "COM3", "baudrate": 115200, "timeout_s": 1.0 },
+    "tcp": { "host": "127.0.0.1", "port": 5000, "timeout_s": 2.0, "heartbeat_s": 5.0 }
+  },
+  "pressure": { "unit": "MPa", "max_pressure_mpa": 0.4, "display_unit": "MPa" },
+  "grading": {
+    "grade_scheme": "legacy",
+    "standard_table_path": "config/standard_table.json",
+    "criteria": {}
+  },
+  "simulation": {
+    "seed": 42,
+    "sample_rate_hz": 10000,
+    "fill_seconds": 6.0,
+    "base_velocity_m_s": 1800.0,
+    "noise_amplitude": 0.05
+  },
+  "acoustic": {
+    "wavelet": "db4",
+    "denoise_level": 3,
+    "threshold": {
+      "rms_gain_db_min": 1.5,
+      "velocity_gain_pct_min": 5.0,
+      "attenuation_drop_pct_min": 10.0,
+      "min_rules_passed": 2,
+      "consecutive_pass_count": 3,
+      "max_grout_seconds": 30.0,
+      "max_pressure_kpa": 400.0
+    }
+  },
+  "plan": {
+    "strategy": "由深及浅·先微后宏",
+    "segments": [
+      { "segment_id": 1, "depth_mm": 300, "valve_id": 1, "target_pressure_kpa": 180, "grout_type": "细水泥", "enabled": true },
+      { "segment_id": 2, "depth_mm": 200, "valve_id": 2, "target_pressure_kpa": 220, "grout_type": "细水泥", "enabled": true },
+      { "segment_id": 3, "depth_mm": 100, "valve_id": 3, "target_pressure_kpa": 260, "grout_type": "普通水泥", "enabled": true }
+    ]
+  },
+  "database": { "path": "data/grouting.db", "echo_sql": false },
+  "logging": { "level": "INFO", "file": "logs/run.log" }
+}

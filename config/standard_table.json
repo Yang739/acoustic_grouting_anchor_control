@@ -1,0 +1,63 @@
+{
+  "version": "1.0",
+  "grade_table": {
+    "STABLE": {
+      "business_grade": "完整",
+      "acoustic_signature": "波速高、衰减小，波形均匀",
+      "judgement": "围岩完整、孔隙率低、裂隙不发育",
+      "grouting_position": "不注浆",
+      "pressure_range_mpa": { "min": 0.0, "max": 0.0, "label": "0 MPa（不注浆）" },
+      "grout": "——",
+      "control_note": "阀门关闭，持续监测，不启动注浆",
+      "need_more": false
+    },
+    "SLIGHT": {
+      "business_grade": "轻微损伤",
+      "acoustic_signature": "波速中等、少量衰减，小幅波形畸变",
+      "judgement": "围岩轻微损伤，微小裂隙、少量孔隙",
+      "grouting_position": "目标损伤段位",
+      "pressure_range_mpa": { "min": 0.5, "max": 1.5, "label": "低压 0.5~1.5 MPa" },
+      "grout": "稀水泥浆（大水灰比，流动性好）",
+      "control_note": "渗透注浆，充填微裂隙，稳压保渗",
+      "need_more": false
+    },
+    "FRACTURE": {
+      "business_grade": "破碎",
+      "acoustic_signature": "波速明显下降、衰减大，波形畸变明显",
+      "judgement": "围岩破碎，裂隙开度中等、孔隙率较高",
+      "grouting_position": "对应破碎段位",
+      "pressure_range_mpa": { "min": 1.5, "max": 3.0, "label": "中压 1.5~3.0 MPa" },
+      "grout": "常规水泥浆",
+      "control_note": "充填+挤密，分段阀门单独开启，防止串浆",
+      "need_more": true
+    },
+    "LOOSE": {
+      "business_grade": "严重破碎/松动",
+      "acoustic_signature": "波速很低、信号剧烈衰减，大量散射杂波",
+      "judgement": "围岩严重破碎、大裂隙、松动区",
+      "grouting_position": "浅部+深部破碎段位",
+      "pressure_range_mpa": { "min": 3.0, "max": 5.0, "label": "分级高压 3.0~5.0 MPa" },
+      "grout": "浓水泥浆/速凝复合浆液",
+      "control_note": "松动圈：先低压充填堵漏，再升压劈裂加固；多段协同注浆",
+      "need_more": true
+    },
+    "UNKNOWN": {
+      "business_grade": "特征不足",
+      "acoustic_signature": "声波特征不足，无法判识",
+      "judgement": "待补充预扫描",
+      "grouting_position": "——",
+      "pressure_range_mpa": { "min": 0.0, "max": 0.0, "label": "0 MPa（先补做预扫描）" },
+      "grout": "——",
+      "control_note": "先补做预扫描再决定注浆策略",
+      "need_more": false
+    }
+  },
+  "criteria": {
+    "velocity_intact_min": 2000.0,
+    "attenuation_intact_max": 0.4,
+    "velocity_slight_min": 1900.0,
+    "attenuation_slight_max": 0.6,
+    "velocity_fracture_max": 1700.0,
+    "attenuation_severe_min": 1.2
+  }
+}

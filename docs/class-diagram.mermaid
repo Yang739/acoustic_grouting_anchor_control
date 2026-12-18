@@ -1,0 +1,353 @@
+classDiagram
+    direction LR
+
+    class SystemState {
+        <<enumeration>>
+        IDLE
+        PRE_SCAN
+        IDENTIFY
+        ALIGN
+        GROUTING
+        DETECTING
+        JUDGING
+        SWITCHING
+        COMPLETED
+        FAULT
+        MANUAL
+    }
+
+    class FSMEvent {
+        <<enumeration>>
+        START
+        SCAN_DONE
+        FEATURES_READY
+        ALIGNED
+        GROUT_TICK
+        JUDGEMENT
+        TIMEOUT
+        STOP
+        MANUAL_OVERRIDE
+        RESET
+    }
+
+    class CommandType {
+        <<enumeration>>
+        MOVE_MOTOR
+        SET_VALVE
+        SET_PUMP
+        SAMPLE_ACOUSTIC
+        SWITCH_SEGMENT
+        FINISH
+        ALARM
+    }
+
+    class SegmentStatus {
+        <<enumeration>>
+        PENDING
+        ALIGNING
+        GROUTING
+        PASS
+        RE_GROUT
+        SKIPPED
+        DONE
+    }
+
+    class RockGrade {
+        <<enumeration>>
+        UNKNOWN
+        STABLE
+        FRACTURE
+        LOOSE
+    }
+
+    class AcousticFeatures {
+        +rms: float
+        +peak: float
+        +dominant_freq_hz: float
+        +velocity_m_s: float
+        +attenuation_db: float
+        +reflection_coeff: float
+        +snr_db: float
+        +sample_rate_hz: float
+        +timestamp: str
+    }
+
+    class AcousticSample {
+        +segment_id: int
+        +sample_rate_hz: float
+        +samples: List
+        +timestamp: str
+    }
+
+    class ThresholdConfig {
+        +rms_gain_db_min: float
+        +velocity_gain_pct_min: float
+        +attenuation_drop_pct_min: float
+        +min_rules_passed: int
+        +consecutive_pass_count: int
+        +max_grout_seconds: float
+        +max_pressure_kpa: float
+    }
+
+    class SegmentConfig {
+        +segment_id: int
+        +depth_mm: float
+        +valve_id: int
+        +target_pressure_kpa: float
+        +grout_type: str
+        +enabled: bool
+    }
+
+    class GroutingPlan {
+        +run_id: str
+        +strategy: str
+        +segments: List
+        +threshold: ThresholdConfig
+    }
+
+    class Command {
+        +type: CommandType
+        +params: Dict
+    }
+
+    class Judgement {
+        +passed: bool
+        +confidence: float
+        +reasons: List
+    }
+
+    class DecisionResult {
+        +grade: RockGrade
+        +advice: str
+        +pressure_kpa: float
+        +need_more: bool
+        +warning: str
+    }
+
+    class HardwareStatus {
+        +connected: bool
+        +motor_position_mm: float
+        +valves: Dict
+        +pump_on: bool
+        +pressure_kpa: float
+        +timestamp: str
+    }
+
+    class SegmentRecord {
+        +segment_id: int
+        +status: SegmentStatus
+        +started_at: str
+        +ended_at: str
+        +retries: int
+        +judgement: Judgement
+    }
+
+    class RuntimeSnapshot {
+        +state: SystemState
+        +segment_id: int
+        +pressure_kpa: float
+        +features: AcousticFeatures
+        +grade: RockGrade
+        +advice: str
+        +message: str
+        +timestamp: str
+    }
+
+    class GroutingFSM {
+        +state: SystemState
+        +current_segment_index: int
+        +records: List
+        -threshold: ThresholdConfig
+        -consecutive_pass: int
+        -_on_command: Callable
+        +__init__(threshold: ThresholdConfig, on_command: Callable)
+        +start(plan: GroutingPlan) None
+        +process(event: FSMEvent, payload: Dict) List
+        +snapshot() RuntimeSnapshot
+        +is_finished() bool
+        +reset() None
+        -_emit(cmd_type: CommandType, params: Dict) Command
+        -_enter_state(next_state: SystemState) None
+    }
+
+    class AcousticProcessor {
+        +baseline: AcousticFeatures
+        -wavelet: str
+        -level: int
+        +__init__(wavelet: str, level: int)
+        +set_baseline(features: AcousticFeatures) None
+        +denoise(samples: List) List
+        +extract_features(samples: List, sample_rate_hz: float, segment_id: int) AcousticFeatures
+        +judge(features: AcousticFeatures, threshold: ThresholdConfig) Judgement
+        -_estimate_velocity(features: AcousticFeatures) float
+    }
+
+    class DecisionEngine {
+        -model: object
+        -rules: Dict
+        +__init__(rules: Dict)
+        +classify(features: AcousticFeatures) RockGrade
+        +advise(features: AcousticFeatures, grade: RockGrade, segment: SegmentConfig) DecisionResult
+        +load_model(path: str) None
+        +fit(X: List, y: List) None
+        +predict(X: List) List
+    }
+
+    class HardwareABC {
+        <<abstract>>
+        +connected: bool
+        +connect() bool
+        +disconnect() None
+        +get_status() HardwareStatus
+        +move_motor_to(position_mm: float) bool
+        +set_valve(segment_id: int, open_flag: bool) bool
+        +set_pump(on_flag: bool, pressure_kpa: float) bool
+        +sample_acoustic(duration_s: float, sample_rate_hz: float) AcousticSample
+        +read_pressure() float
+    }
+
+    class SimulatedHardware {
+        -position_mm: float
+        -valves: Dict
+        -pump_on: bool
+        -pressure_kpa: float
+        -fill_ratio: float
+        -segment_id: int
+        -rng: Any
+        +__init__(config: Dict, seed: int)
+        +connect() bool
+        +get_status() HardwareStatus
+        +move_motor_to(position_mm: float) bool
+        +set_valve(segment_id: int, open_flag: bool) bool
+        +set_pump(on: bool, pressure_kpa: float) bool
+        +sample_acoustic(duration_s: float, sample_rate_hz: float) AcousticSample
+        -_advance_fill(dt_s: float) None
+        -_synthesize_waveform() List
+    }
+
+    class SerialHardware {
+        -port: str
+        -baudrate: int
+        -serial: object
+        -codec: FrameCodec
+        -seq: int
+        +__init__(port: str, baudrate: int, timeout: float)
+        +connect() bool
+        +disconnect() None
+        +get_status() HardwareStatus
+        +move_motor_to(position_mm: float) bool
+        +set_valve(segment_id: int, open: bool) bool
+        +set_pump(on: bool, pressure_kpa: float) bool
+        +sample_acoustic(duration_s: float, sample_rate_hz: float) AcousticSample
+        -_request(frame_type: FrameType, payload: Dict) Dict
+    }
+
+    class HardwareError {
+        <<exception>>
+    }
+
+    class create_hardware {
+        <<function>>
+        +create_hardware(config: Dict) HardwareABC
+    }
+
+    class FrameType {
+        <<enumeration>>
+        HEARTBEAT
+        STATUS
+        COMMAND
+        SCAN_DATA
+        ALERT
+        ACK
+        ERROR
+    }
+
+    class FrameCodec {
+        -delimiter: str
+        +__init__(delimiter: str)
+        +encode(frame_type: FrameType, payload: Dict, seq: int) bytes
+        +decode(raw: bytes) Dict
+        +frame_command(command: Command, seq: int) bytes
+        +parse_command(raw: bytes) Command
+    }
+
+    class DataRepository {
+        -db_path: str
+        -conn: Any
+        +__init__(db_path: str)
+        +init_schema() None
+        +create_run(plan: GroutingPlan, backend: str) int
+        +finish_run(run_id: int) None
+        +insert_sample(run_id: int, segment_id: int, sample: AcousticSample, features: AcousticFeatures) int
+        +insert_decision(run_id: int, segment_id: int, result: DecisionResult) int
+        +upsert_segment(run_id: int, record: SegmentRecord) None
+        +log_event(run_id: int, level: str, message: str) None
+        +export_csv(run_id: int, out_path: str) str
+        +close() None
+    }
+
+    class GroutingController {
+        +fsm: GroutingFSM
+        +hardware: HardwareABC
+        +processor: AcousticProcessor
+        +decision: DecisionEngine
+        +repository: DataRepository
+        -config: Dict
+        -_observers: List
+        -_running: bool
+        +__init__(config_path: str)
+        +initialize() None
+        +step() RuntimeSnapshot
+        +run(max_seconds: float) None
+        +stop() None
+        +set_manual_command(cmd: Command) None
+        +add_observer(callback: Callable) None
+        -_notify(snapshot: RuntimeSnapshot) None
+        -_handle_command(cmd: Command) None
+    }
+
+    class DemoHeadless {
+        <<module>>
+        +main() None
+    }
+
+    class MainWindow {
+        <<PySide6>>
+        -controller: GroutingController
+        -plot: pyqtgraph.PlotWidget
+        +__init__(controller: GroutingController)
+        +on_snapshot(snapshot: RuntimeSnapshot) None
+        +on_start_clicked() None
+        +on_mode_toggled(mode: str) None
+    }
+
+    HardwareABC <|.. SimulatedHardware : implements
+    HardwareABC <|.. SerialHardware : implements
+    SerialHardware --> FrameCodec : uses
+    FrameCodec ..> CommandType : encodes
+
+    GroutingFSM --> ThresholdConfig : holds
+    GroutingFSM --> GroutingPlan : consumes
+    GroutingFSM ..> Command : emits
+    GroutingFSM ..> FSMEvent : consumes
+    GroutingFSM ..> RuntimeSnapshot : produces
+    GroutingFSM "1" --> "*" SegmentRecord : records
+
+    AcousticProcessor ..> AcousticSample : consumes
+    AcousticProcessor ..> AcousticFeatures : produces
+    AcousticProcessor ..> Judgement : produces
+    DecisionEngine ..> AcousticFeatures : consumes
+    DecisionEngine ..> DecisionResult : produces
+
+    GroutingController --> GroutingFSM : drives
+    GroutingController --> HardwareABC : uses
+    GroutingController --> AcousticProcessor : uses
+    GroutingController --> DecisionEngine : uses
+    GroutingController --> DataRepository : uses
+    GroutingController ..> RuntimeSnapshot : broadcasts
+
+    DemoHeadless --> GroutingController : runs
+    MainWindow --> GroutingController : observes
+    DataRepository ..> GroutingPlan : persists
+    DataRepository ..> Judgement : persists
+    DataRepository ..> DecisionResult : persists
