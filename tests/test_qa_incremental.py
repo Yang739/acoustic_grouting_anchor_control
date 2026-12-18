@@ -16,7 +16,7 @@ from typing import Any, Dict, List
 
 import pytest
 
-from comm.frame import MAX_FRAME_BYTES, FrameCodec, FrameType
+from comm.frame import MAX_FRAME_BYTES, MAX_WAVEFORM_FRAME_BYTES, FrameCodec, FrameType
 from config import load_standard_table
 from config.settings import DEFAULT_CONFIG, deep_merge
 from config.standard_table import DEFAULT_CRITERIA, StandardTable
@@ -260,12 +260,34 @@ def test_tcp_empty_line_then_valid_frame(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_tcp_oversized_frame_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    """容错：超过 MAX_FRAME_BYTES 且无换行符的响应帧抛 HardwareError。"""
-    fake = _FakeSocket([b"x" * (MAX_FRAME_BYTES + 100)])
+    """容错：超过波形帧上限且无换行符的响应帧抛 HardwareError。"""
+    fake = _FakeSocket([b"x" * (MAX_WAVEFORM_FRAME_BYTES + 100)])
     hw = TcpHardware()
     _connected(hw, fake, monkeypatch)
     with pytest.raises(HardwareError, match="超过"):
         hw.set_pump(True, 100.0)
+
+
+def test_tcp_oversized_control_frame_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """容错：超过 8 KB 控制帧上限且不是波形帧的响应帧抛 HardwareError。"""
+    fake = _FakeSocket([b"x" * (MAX_FRAME_BYTES + 100) + b"\n"])
+    hw = TcpHardware()
+    _connected(hw, fake, monkeypatch)
+    with pytest.raises(HardwareError, match="超过"):
+        hw.set_pump(True, 100.0)
+
+
+def test_tcp_large_waveform_frame_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """波形帧：样本数组超过 8 KB 控制帧上限时仍能正常接收并解析。"""
+    samples = [round(-0.06241313 * (index % 97), 4) for index in range(1500)]
+    frame = _raw_frame("SCAN_DATA", 1, {"segment_id": 1, "sample_rate_hz": 10000, "samples": samples})
+    assert len(frame) > MAX_FRAME_BYTES
+    fake = _FakeSocket([frame])
+    hw = TcpHardware()
+    _connected(hw, fake, monkeypatch)
+    sample = hw.sample_acoustic(0.1, 10000)
+    assert len(sample.samples) == 1500
+    assert sample.segment_id == 1
 
 
 def test_tcp_invalid_seq_value_raises(monkeypatch: pytest.MonkeyPatch) -> None:

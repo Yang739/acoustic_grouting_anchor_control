@@ -201,7 +201,7 @@ class GroutingController:
         self.fsm = GroutingFSM(plan.threshold, on_command=self._on_command)
         self.fsm.start(plan)
         self._running = True
-        self._logger.info("闭环已启动，run_id=%d, run_uuid=%s", self._run_id, plan.run_id)
+        self._logger.info("自动控制已启动，run_id=%d, run_uuid=%s", self._run_id, plan.run_id)
         self._notify(self._snapshot())
 
     # ---------- 观察者和指令 ----------
@@ -452,8 +452,8 @@ class GroutingController:
         except HardwareError as exc:
             self._handle_hardware_error(exc)
         except Exception as exc:
-            self._logger.exception("闭环步骤异常：%s", exc)
-            self._handle_hardware_error(HardwareError(f"闭环异常：{exc}"))
+            self._logger.exception("自动控制步骤异常：%s", exc)
+            self._handle_hardware_error(HardwareError(f"自动控制异常：{exc}"))
 
         snapshot = self._snapshot()
         self._notify(snapshot)

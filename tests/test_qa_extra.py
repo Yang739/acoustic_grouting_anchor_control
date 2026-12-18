@@ -24,7 +24,7 @@ from typing import Any, Dict, List
 import numpy as np
 import pytest
 
-from comm.frame import MAX_FRAME_BYTES, FrameCodec, FrameType
+from comm.frame import MAX_FRAME_BYTES, MAX_WAVEFORM_FRAME_BYTES, FrameCodec, FrameType
 from config.settings import DEFAULT_CONFIG, deep_merge
 from core.acoustic import AcousticProcessor
 from core.decision import DecisionEngine
@@ -307,11 +307,30 @@ def test_decode_many_mixed_frames_keeps_order() -> None:
     assert [frame["seq"] for frame in frames] == [1, 2]
 
 
-def test_decode_skips_oversized_payload_frame() -> None:
-    """超长帧：编码后超过 8KB 的帧被静默跳过并计数。"""
+def test_decode_accepts_large_waveform_frame() -> None:
+    """波形帧：超过 8KB 控制帧上限但未超 64KB 波形帧上限的 SCAN_DATA 帧正常解码。"""
     codec = FrameCodec()
-    # [1.0] * 2000 仅约 8KB，需更大 payload 才能确定超过 8192B 上限
-    oversized = codec.encode(FrameType.SCAN_DATA, {"samples": [1.0] * 3000}, 1)
+    large = codec.encode(FrameType.SCAN_DATA, {"samples": [1.0] * 3000}, 1)
+    assert len(large) > MAX_FRAME_BYTES
+    assert len(large) < MAX_WAVEFORM_FRAME_BYTES
+    frame = codec.decode(large)
+    assert frame["type"] == "SCAN_DATA"
+    assert len(frame["payload"]["samples"]) == 3000
+
+
+def test_decode_skips_oversized_payload_frame() -> None:
+    """超长帧：超过 64KB 波形帧上限的帧被静默跳过并计数。"""
+    codec = FrameCodec()
+    oversized = codec.encode(FrameType.SCAN_DATA, {"samples": [1.0] * 20000}, 1)
+    assert len(oversized) > MAX_WAVEFORM_FRAME_BYTES
+    assert codec.decode(oversized) == {}
+    assert codec.skipped_too_long >= 1
+
+
+def test_decode_skips_oversized_control_frame() -> None:
+    """超长控制帧：非波形帧超过 8KB 控制帧上限时同样被静默跳过并计数。"""
+    codec = FrameCodec()
+    oversized = codec.encode(FrameType.STATUS, {"blob": "x" * (MAX_FRAME_BYTES + 100)}, 1)
     assert len(oversized) > MAX_FRAME_BYTES
     assert codec.decode(oversized) == {}
     assert codec.skipped_too_long >= 1

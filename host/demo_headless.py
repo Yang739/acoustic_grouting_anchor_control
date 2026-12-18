@@ -25,7 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     """用途：构造命令行参数解析器。"""
     parser = argparse.ArgumentParser(
         prog="python -m host.demo_headless",
-        description="声波感知式分段注浆锚杆闭环控制——无头仿真演示",
+        description="声波感知式分段注浆锚杆自动控制——无头仿真演示",
     )
     parser.add_argument(
         "--config",
@@ -43,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-seconds",
         type=float,
         default=60.0,
-        help="闭环最长运行墙钟时间（秒，默认 60）",
+        help="自动控制流程最长运行墙钟时间（秒，默认 60）",
     )
     parser.add_argument(
         "--quiet",
@@ -53,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--show-standard",
         action="store_true",
-        help="只打印四级注浆标准表（压力区间/浆液/控制说明/判据），不启动闭环",
+        help="只打印四级注浆标准表（压力区间/浆液/控制说明/判据），不启动自动控制流程",
     )
     return parser
 
@@ -118,7 +118,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 1
 
     state = controller.fsm.state.value if controller.fsm else "UNKNOWN"
-    print("\n========== 闭环完成 ==========")
+    print("\n========== 自动控制流程完成 ==========")
     print(f"最终状态：{state}")
     print(f"本次运行 run_id：{controller.run_id}")
     print(f"演示段数：{min(args.segments, len(controller.config['plan']['segments']))}")
@@ -129,7 +129,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if state != SystemState.COMPLETED.value:
         print("提示：流程未正常完成，请查看日志 logs/run.log 与事件表。", file=sys.stderr)
         return 2
-    print("闭环完成，共 {} 段，数据已入库。".format(
+    print("自动控制流程完成，共 {} 段，数据已入库。".format(
         min(args.segments, len(controller.config["plan"]["segments"]))
     ))
     return 0

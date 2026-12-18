@@ -24,7 +24,7 @@ GUI_INSTALL_HINT = "未安装 GUI 依赖，请执行：python -m pip install PyS
 
 def build_parser() -> argparse.ArgumentParser:
     """用途：GUI 启动参数解析器（配置路径与段数）。"""
-    parser = argparse.ArgumentParser(prog="python -m host.app", description="注浆锚杆闭环上位机")
+    parser = argparse.ArgumentParser(prog="python -m host.app", description="注浆锚杆自动控制上位机")
     parser.add_argument("--config", type=str, default="", help="自定义配置 JSON 路径")
     parser.add_argument("--segments", type=int, default=3, help="演示段数（默认 3）")
     return parser
@@ -61,7 +61,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             self._log_lines: List[str] = []
             self._last_state: Optional[SystemState] = None
 
-            self.setWindowTitle("声波感知式智能分段注浆锚杆闭环控制系统")
+            self.setWindowTitle("声波感知式智能分段注浆锚杆自动控制系统")
             self.resize(1000, 700)
 
             central = QWidget(self)
@@ -100,7 +100,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
             # 控制栏
             control_layout = QHBoxLayout()
-            self.start_button = QPushButton("启动闭环")
+            self.start_button = QPushButton("启动自动控制")
             self.start_button.clicked.connect(self.on_start_clicked)
             self.stop_button = QPushButton("停止")
             self.stop_button.clicked.connect(self.on_stop_clicked)
@@ -136,7 +136,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             try:
                 self.controller.initialize()
                 self.timer.start(50)
-                self._append_log("闭环已启动")
+                self._append_log("自动控制已启动")
             except Exception as exc:
                 self._append_log(f"启动失败：{exc}")
 
@@ -144,7 +144,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             """用途：停止定时器并安全停泵。"""
             self.timer.stop()
             self.controller.stop()
-            self._append_log("人工停止闭环")
+            self._append_log("人工停止自动控制")
 
         def on_mode_toggled(self, mode: str) -> None:
             """用途：切换自动/手动；手动模式暂停自动 tick。"""
@@ -152,14 +152,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 self.timer.stop()
                 self._append_log("已切换手动接管，自动 tick 暂停")
             else:
-                self._append_log("已切换自动模式；如需继续请点击启动闭环")
+                self._append_log("已切换自动模式；如需继续请点击启动自动控制")
 
         def _on_tick(self) -> None:
             """用途：定时器回调，推进一个闭环 tick 并在结束时停止。"""
             snapshot = self.controller.step()
             if snapshot.state in (SystemState.COMPLETED, SystemState.FAULT):
                 self.timer.stop()
-                self._append_log(f"闭环结束：{snapshot.state.value}，数据已入库")
+                self._append_log(f"自动控制结束：{snapshot.state.value}，数据已入库")
 
         def _append_log(self, message: str) -> None:
             """用途：向日志面板追加一行中文信息。"""

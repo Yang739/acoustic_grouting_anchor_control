@@ -12,10 +12,11 @@
 
 from __future__ import annotations
 
+import json
 import socket
 from typing import Any, Dict, TYPE_CHECKING
 
-from comm.frame import MAX_FRAME_BYTES, FrameCodec, FrameType
+from comm.frame import MAX_FRAME_BYTES, MAX_WAVEFORM_FRAME_BYTES, FrameCodec, FrameType
 from .base import HardwareABC, HardwareError, new_acoustic_sample, new_hardware_status
 
 if TYPE_CHECKING:  # 仅类型提示，避免模块级 import core
@@ -70,7 +71,7 @@ class TcpHardware(HardwareABC):
             raise HardwareError(f"关闭 TCP 连接失败：{exc}") from exc
 
     def _recv_frame(self) -> bytes:
-        """用途：循环 recv 直到凑齐一个换行分隔帧，单帧上限复用 MAX_FRAME_BYTES。"""
+        """用途：循环 recv 直到凑齐一个换行分隔帧；控制帧上限 8 KB，波形帧上限 64 KB。"""
         if self.sock is None:
             raise HardwareError("TCP 未连接，无法接收帧")
         while True:
@@ -79,7 +80,7 @@ class TcpHardware(HardwareABC):
                 self._rx_buffer = rest
                 if not raw.strip():
                     continue  # 空行静默跳过，与 FrameCodec 的容错约定一致
-                if len(raw) > MAX_FRAME_BYTES:
+                if len(raw) > MAX_FRAME_BYTES and not self._is_waveform_frame(raw):
                     raise HardwareError(f"响应帧超过 {MAX_FRAME_BYTES} 字节上限")
                 return raw + b"\n"
             try:
@@ -91,8 +92,19 @@ class TcpHardware(HardwareABC):
                 self.connected = False
                 raise HardwareError("TCP 连接已断开")
             self._rx_buffer += chunk
-            if len(self._rx_buffer) > MAX_FRAME_BYTES:
-                raise HardwareError(f"响应帧超过 {MAX_FRAME_BYTES} 字节上限且未见换行符")
+            if len(self._rx_buffer) > MAX_WAVEFORM_FRAME_BYTES:
+                raise HardwareError(f"响应帧超过 {MAX_WAVEFORM_FRAME_BYTES} 字节上限且未见换行符")
+
+    @staticmethod
+    def _is_waveform_frame(raw: bytes) -> bool:
+        """用途：判断整帧是否为波形帧（type=SCAN_DATA），波形帧允许超过 8 KB 控制帧上限。"""
+        try:
+            frame = json.loads(raw.decode("utf-8"))
+        except (ValueError, TypeError, UnicodeDecodeError):
+            return False
+        if not isinstance(frame, dict):
+            return False
+        return str(frame.get("type", "")).upper() == FrameType.SCAN_DATA.value
 
     def _request(self, frame_type: FrameType, payload: Dict[str, Any]) -> Dict[str, Any]:
         """用途：发送一帧请求并校验同序号响应，返回 payload；异常统一抛 HardwareError。"""

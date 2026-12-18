@@ -23,6 +23,12 @@ if TYPE_CHECKING:  # 仅类型提示，避免模块级 import core
 # 单帧最大字节数（8 KB）
 MAX_FRAME_BYTES: int = 8192
 
+# 波形帧最大字节数（64 KB）
+# 波形帧的 samples 数组天然超出 8 KB 控制帧上限（1000 点 × 8 字符 ≈ 8.4 KB），
+# 固件与串口后端均按整帧发送，因此 TCP 后端也必须放行 SCAN_DATA 波形帧，
+# 否则默认采样参数下有线网络模式无法完成一次波形回传。
+MAX_WAVEFORM_FRAME_BYTES: int = 65536
+
 
 class FrameType(str, Enum):
     """帧类型枚举：心跳 / 状态 / 指令 / 波形 / 告警 / 应答 / 错误。"""
@@ -86,9 +92,12 @@ class FrameCodec:
         if not stripped:
             self.skipped_empty += 1
             return None
-        if len(stripped.encode("utf-8")) > MAX_FRAME_BYTES:
-            self.skipped_too_long += 1
-            return None
+        size = len(stripped.encode("utf-8"))
+        if size > MAX_FRAME_BYTES:
+            # 仅放行 SCAN_DATA 波形帧，其余超长帧仍按坏帧丢弃
+            if size > MAX_WAVEFORM_FRAME_BYTES or not self._is_waveform_frame(stripped):
+                self.skipped_too_long += 1
+                return None
         try:
             frame = json.loads(stripped)
         except (ValueError, TypeError):
@@ -102,6 +111,17 @@ class FrameCodec:
             return None
         self.decoded_ok += 1
         return frame
+
+    @staticmethod
+    def _is_waveform_frame(text: str) -> bool:
+        """用途：判断该行是否为波形帧（type=SCAN_DATA），用于放行超过控制帧上限的波形数据。"""
+        try:
+            frame = json.loads(text)
+        except (ValueError, TypeError):
+            return False
+        if not isinstance(frame, dict):
+            return False
+        return str(frame.get("type", "")).upper() == FrameType.SCAN_DATA.value
 
     def decode(self, raw: bytes) -> Dict[str, Any]:
         """用途：解码输入中的第一帧有效对象；无任何有效帧时返回空字典，绝不抛异常。"""
@@ -149,4 +169,10 @@ class FrameCodec:
         return self.skipped_empty + self.skipped_bad_json + self.skipped_too_long
 
 
-__all__ = ["FrameCodec", "FrameType", "MAX_FRAME_BYTES", "utc_timestamp"]
+__all__ = [
+    "FrameCodec",
+    "FrameType",
+    "MAX_FRAME_BYTES",
+    "MAX_WAVEFORM_FRAME_BYTES",
+    "utc_timestamp",
+]
